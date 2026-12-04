@@ -1,0 +1,50 @@
+{
+  "uso_api_ai_id": 42,
+  "version_esquema": "3.0.0",
+  "extraccion": {
+    "resultado": "COINCIDE",
+    "familia_declarada": "hematologia",
+    "familia_detectada": "hematologia",
+    "modelo_equipo": "HEM-DEMO-01",
+    "datos": {
+      "fabricante": { "estado": "EXTRAIDO", "valor": "Fabricante ficticio", "candidatos": [] },
+      "modelo": { "estado": "EXTRAIDO", "valor": "HEM-DEMO-01", "candidatos": [] },
+      "rendimiento_pruebas": {
+        "estado": "EXTRAIDO",
+        "valor": { "valor": 60, "unidad": "pruebas_por_hora", "operador": "<=", "condicion": null },
+        "candidatos": []
+      },
+      "modos_muestra": { "estado": "EXTRAIDO", "valor": "Prediluido y sangre completa", "candidatos": [] },
+      "diferencial": { "estado": "EXTRAIDO", "valor": "Cinco poblaciones", "candidatos": [] },
+      "capacidad_cargador": { "estado": "NO_DOCUMENTADO", "valor": null, "candidatos": [] },
+      "volumen_muestra_por_modo": {
+        "estado": "EXTRAIDO",
+        "valor": [
+          { "modo": "Prediluido", "estado": "EXTRAIDO", "valor": 20, "unidad": "µL" },
+          { "modo": "Sangre completa", "estado": "EXTRAIDO", "valor": 9, "unidad": "µL" }
+        ],
+        "candidatos": []
+      },
+      "metodos_medicion": {
+        "estado": "EXTRAIDO",
+        "valor": [{ "metodo": "Impedancia", "parametros": ["WBC", "RBC", "PLT"] }],
+        "candidatos": []
+      },
+      "requisitos_instalacion": { "estado": "POR_CONFIRMAR", "valor": null, "candidatos": [] },
+      "protocolos_comunicacion": {
+        "estado": "EXTRAIDO",
+        "valor": [{ "protocolo": "HL7", "interfaz": "LAN" }],
+        "candidatos": []
+      },
+      "integracion_lis": { "estado": "EXTRAIDO", "valor": "BIDIRECCIONAL", "candidatos": [] },
+      "puerto_lan": { "estado": "EXTRAIDO", "valor": "INCLUIDO", "candidatos": [] },
+      "puerto_usb": { "estado": "EXTRAIDO", "valor": "INCLUIDO", "candidatos": [] },
+      "wifi": { "estado": "NO_DOCUMENTADO", "valor": null, "candidatos": [] },
+      "teclado": { "estado": "EXTRAIDO", "valor": "SOPORTADO", "candidatos": [] },
+      "lector_codigo_barras": { "estado": "EXTRAIDO", "valor": "OPCIONAL", "candidatos": [] }
+    },
+    "tiene_faltantes": true,
+    "tiene_contradicciones": false,
+    "requiere_revision": true
+  }
+}

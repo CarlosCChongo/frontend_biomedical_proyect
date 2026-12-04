@@ -1,9 +1,9 @@
 import { isJsonResponse, isRecord } from '../../http/json'
 import type { SessionCsrf } from '../../session/institutionalSession'
-import { readExtractionReview, type ExtractionReview, type Family } from './review'
+import type { Family } from './review'
 
 type ExtractionResponse =
-  | { kind: 'review'; review: ExtractionReview }
+  | { kind: 'received'; body: string | null }
   | { kind: 'session' }
   | { kind: 'error'; status: number; code: string; retryAfter: number }
 
@@ -36,8 +36,8 @@ export async function requestExtraction(
   ) {
     return { kind: 'session' }
   }
-  if (status === 200 && isJsonResponse(response)) {
-    return { kind: 'review', review: readExtractionReview(await response.json(), family) }
+  if (status === 200) {
+    return { kind: 'received', body: await response.text().catch(() => null) }
   }
 
   const body: unknown = isJsonResponse(response) ? await response.json().catch(() => null) : null

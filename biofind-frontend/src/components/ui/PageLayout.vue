@@ -8,6 +8,7 @@ defineProps<{ title: string; description?: string }>()
   <div class="workspace">
     <header class="workspace-header">
       <BiofindBrand />
+      <slot name="navigation" />
       <div v-if="$slots.actions" class="workspace-actions">
         <slot name="actions" />
       </div>

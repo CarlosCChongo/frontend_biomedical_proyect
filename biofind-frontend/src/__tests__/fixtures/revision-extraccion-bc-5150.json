@@ -1,0 +1,208 @@
+{
+  "uso_api_ai_id": 7,
+  "version_esquema": "4.0.0",
+  "extraccion": {
+    "resultado": "COINCIDE",
+    "familia_declarada": "hematologia",
+    "familia_detectada": "hematologia",
+    "modelo_equipo": "BC-5150",
+    "tiene_faltantes": true,
+    "tiene_contradicciones": false,
+    "requiere_revision": true,
+    "datos": {
+      "instalacion": {
+        "dimensiones": {
+          "estado": "NO_DOCUMENTADO",
+          "valor": null,
+          "candidatos": []
+        },
+        "entorno_funcionamiento": {
+          "temperatura": {
+            "estado": "EXTRAIDO",
+            "valor": {
+              "min": 10,
+              "max": 30,
+              "unidad": "°C"
+            },
+            "candidatos": []
+          },
+          "humedad": {
+            "estado": "EXTRAIDO",
+            "valor": {
+              "min": 20,
+              "max": 85,
+              "unidad": "%"
+            },
+            "candidatos": []
+          },
+          "presion_aire": {
+            "estado": "EXTRAIDO",
+            "valor": {
+              "min": 70,
+              "max": 106,
+              "unidad": "kPa"
+            },
+            "candidatos": []
+          }
+        },
+        "requisitos_electricos": {
+          "tension": {
+            "estado": "EXTRAIDO",
+            "valor": {
+              "min": 100,
+              "max": 240,
+              "unidad": "V"
+            },
+            "candidatos": []
+          },
+          "frecuencia": {
+            "estado": "EXTRAIDO",
+            "valor": {
+              "valores": [
+                50,
+                60
+              ],
+              "unidad": "Hz"
+            },
+            "candidatos": []
+          }
+        }
+      },
+      "informacion_equipo": {
+        "fabricante": {
+          "candidatos": [],
+          "estado": "EXTRAIDO",
+          "valor": "Mindray"
+        },
+        "modelo": {
+          "candidatos": [],
+          "estado": "EXTRAIDO",
+          "valor": "BC-5150"
+        },
+        "rendimiento_pruebas": {
+          "candidatos": [],
+          "estado": "EXTRAIDO",
+          "valor": {
+            "valor": 60,
+            "operador": "=",
+            "condicion": null,
+            "unidad": "pruebas_por_hora"
+          }
+        },
+        "diferencial": {
+          "candidatos": [],
+          "estado": "EXTRAIDO",
+          "valor": "5 partes: linfocitos, monocitos, neutrófilos, eosinófilos y basófilos"
+        },
+        "modos_muestra": {
+          "candidatos": [],
+          "estado": "EXTRAIDO",
+          "valor": "Sangre completa, sangre completa capilar y prediluido"
+        },
+        "volumen_muestra_por_modo": {
+          "candidatos": [],
+          "estado": "EXTRAIDO",
+          "valor": [
+            {
+              "valor": 15,
+              "modo": "Sangre completa",
+              "estado": "EXTRAIDO",
+              "unidad": "µL"
+            },
+            {
+              "valor": 15,
+              "modo": "Sangre completa capilar",
+              "estado": "EXTRAIDO",
+              "unidad": "µL"
+            },
+            {
+              "valor": 20,
+              "modo": "Prediluido",
+              "estado": "EXTRAIDO",
+              "unidad": "µL"
+            }
+          ]
+        },
+        "metodos_medicion": {
+          "candidatos": [],
+          "estado": "EXTRAIDO",
+          "valor": [
+            {
+              "metodo": "Impedancia de CC mejorada",
+              "parametros": [
+                "Conteo y medición de RBC y PLT"
+              ]
+            },
+            {
+              "metodo": "Citometría de flujo + dispersión láser triangular + tinte químico",
+              "parametros": [
+                "Análisis diferencial de WBC de 5 partes",
+                "Conteo de WBC"
+              ]
+            },
+            {
+              "metodo": "Reactivo sin cianuro",
+              "parametros": [
+                "Prueba de hemoglobina"
+              ]
+            }
+          ]
+        },
+        "capacidad_cargador": {
+          "candidatos": [],
+          "estado": "NO_DOCUMENTADO",
+          "valor": null
+        },
+        "extras": {
+          "protocolos_comunicacion": {
+            "candidatos": [],
+            "estado": "EXTRAIDO",
+            "valor": [
+              {
+                "protocolo": "HL7",
+                "interfaz": "LAN"
+              }
+            ]
+          },
+          "integracion_lis": {
+            "candidatos": [],
+            "estado": "EXTRAIDO",
+            "valor": "BIDIRECCIONAL"
+          },
+          "puerto_lan": {
+            "candidatos": [],
+            "estado": "EXTRAIDO",
+            "valor": "INCLUIDO"
+          },
+          "puerto_usb": {
+            "candidatos": [],
+            "estado": "EXTRAIDO",
+            "valor": "INCLUIDO"
+          },
+          "wifi": {
+            "candidatos": [],
+            "estado": "NO_DOCUMENTADO",
+            "valor": null
+          },
+          "teclado": {
+            "candidatos": [],
+            "estado": "EXTRAIDO",
+            "valor": "SOPORTADO"
+          },
+          "lector_codigo_barras": {
+            "candidatos": [],
+            "estado": "EXTRAIDO",
+            "valor": "SOPORTADO"
+          }
+        }
+      },
+      "adicionales": {
+        "equipos_integrables": {
+          "estado": "POR_CONFIRMAR",
+          "valor": null,
+          "candidatos": []
+        }
+      }
+    }
+  }
+}

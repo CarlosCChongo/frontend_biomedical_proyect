@@ -1,8 +1,11 @@
+import { webcrypto } from 'node:crypto'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../App.vue'
 import { createBiofindRouter } from '../router'
+import hematologyExample from './fixtures/extraccion-hematologia-v3.json?raw'
+import bc5150Example from './fixtures/revision-extraccion-bc-5150.json?raw'
 
 const fetchMock = vi.fn<typeof fetch>()
 const session = (token = 'csrf-de-prueba', roles = ['EDITOR']) =>
@@ -23,9 +26,9 @@ const rate = (valor: number, operador: '=' | '<=', condicion: string | null) => 
   unidad: 'pruebas_por_hora',
 })
 
-function response(extraccion: Record<string, unknown>) {
+function response(extraccion: Record<string, unknown>, version = '2.0.0') {
   return Response.json({
-    version_esquema: '2.0.0',
+    version_esquema: version,
     uso_api_ai_id: 42,
     extraccion: {
       familia_declarada: 'quimica_clinica',
@@ -44,6 +47,7 @@ beforeEach(() => {
     throw new Error('Unexpected request')
   })
   vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('crypto', webcrypto)
 })
 
 afterEach(() => {
@@ -68,6 +72,9 @@ async function selectPdf(view: Page, file: File) {
     value: { item: () => file },
   })
   await field.trigger('change')
+  await vi.waitFor(() => {
+    expect(view.get('button[type="submit"]').text()).not.toBe('Verificando PDF…')
+  })
 }
 
 async function completeForm(view: Page, file = demoPdf()) {
@@ -77,23 +84,38 @@ async function completeForm(view: Page, file = demoPdf()) {
 }
 
 describe('Extracción de documentos técnicos', () => {
-  it('ofrece el acceso desde Inicio a roles autorizados y protege la ruta directa', async () => {
+  it('permite navegar entre Inicio y Extracción y mantiene la restricción por rol', async () => {
     fetchMock
       .mockResolvedValueOnce(session())
+      .mockResolvedValueOnce(session())
+      .mockResolvedValueOnce(session())
       .mockResolvedValueOnce(session('csrf-de-prueba', ['LECTOR']))
-    const home = await open('/')
+    const { view: workspace, router } = await open('/')
     try {
-      expect(home.view.get('a[href="/extraccion"]').text()).toBe(
-        'Extracción de documentos técnicos',
-      )
+      expect(workspace.get('nav [aria-current="page"]').text()).toBe('Inicio')
+      await workspace.get('nav a[href="/extraccion"]').trigger('click')
+
+      await vi.waitFor(() => {
+        expect(router.currentRoute.value.path).toBe('/extraccion')
+        expect(workspace.get('nav [aria-current="page"]').text()).toBe('Extracción')
+        expect(workspace.find('form').exists()).toBe(true)
+      })
+
+      await workspace.get('nav a[href="/"]').trigger('click')
+      await vi.waitFor(() => {
+        expect(router.currentRoute.value.path).toBe('/')
+        expect(workspace.get('nav [aria-current="page"]').text()).toBe('Inicio')
+        expect(workspace.find('nav a[href="/extraccion"]').exists()).toBe(true)
+      })
     } finally {
-      home.view.unmount()
+      workspace.unmount()
     }
     const { view } = await open()
     try {
       expect(view.get('[role="alert"]').text()).toContain('Editor o Validador')
+      expect(view.find('nav a[href="/extraccion"]').exists()).toBe(false)
       expect(view.find('form').exists()).toBe(false)
-      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/sesion', '/api/sesion'])
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(Array(4).fill('/api/sesion'))
     } finally {
       view.unmount()
     }
@@ -196,20 +218,23 @@ describe('Extracción de documentos técnicos', () => {
   })
 
   it.each([
-    ['DISCREPANCIA', 'hematologia', 'corresponde a otra familia'],
-    ['NO_DETERMINADA', 'no_determinada', 'No se pudo identificar la familia'],
+    ['2.0.0', 'DISCREPANCIA', 'hematologia', 'corresponde a otra familia'],
+    ['2.0.0', 'NO_DETERMINADA', 'no_determinada', 'No se pudo identificar la familia'],
+    ['4.0.0', 'DISCREPANCIA', 'hematologia', 'corresponde a otra familia'],
+    ['4.0.0', 'NO_DETERMINADA', 'no_determinada', 'No se pudo identificar la familia'],
   ])(
-    'muestra %s sin campos y conserva el formulario para corregir',
-    async (resultado, familia_detectada, notice) => {
+    'muestra el resultado %s %s sin campos técnicos',
+    async (version, resultado, familia_detectada, notice) => {
       fetchMock
         .mockResolvedValueOnce(session())
-        .mockResolvedValueOnce(response({ resultado, familia_detectada, datos: null }))
+        .mockResolvedValueOnce(response({ resultado, familia_detectada, datos: null }, version))
       const { view } = await open()
       try {
         await completeForm(view)
         await view.get('form').trigger('submit')
         await flushPromises()
         expect(view.text()).toContain(notice)
+        expect(view.text()).toContain(version)
         expect(view.find('.ui-review-list').exists()).toBe(false)
         expect(view.get('select').attributes('disabled')).toBeUndefined()
         expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -302,6 +327,138 @@ describe('Extracción de documentos técnicos', () => {
       expect(view.text()).toContain('prueba.pdf')
       expect(view.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
       expect(fetchMock).toHaveBeenCalledTimes(2)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('muestra el ejemplo v3, copia el JSON original y bloquea el PDF tras un 200', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    fetchMock
+      .mockResolvedValueOnce(session())
+      .mockResolvedValueOnce(
+        new Response(hematologyExample, {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(session())
+      .mockResolvedValueOnce(session())
+    const { view, router } = await open()
+
+    try {
+      const file = demoPdf()
+      await completeForm(view, file)
+      await view.get('select').setValue('hematologia')
+      await view.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(view.text()).toContain('3.0.0')
+      expect(view.text()).toContain('Prediluido · 20 µL')
+      expect(view.text()).toContain('Sangre completa · 9 µL')
+      expect(view.text()).toContain('Impedancia · WBC, RBC, PLT')
+      expect(view.text()).toContain('HL7 · LAN')
+      expect(view.text()).toContain('Bidireccional')
+      expect(view.text()).toContain('Puerto USB')
+      expect(view.text()).toContain('Lector de código de barras')
+
+      const copyButton = view.findAll('button').find((button) => button.text() === 'Copiar JSON')
+      expect(copyButton).toBeDefined()
+      await copyButton?.trigger('click')
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledWith(hematologyExample)
+      expect(view.text()).toContain('JSON copiado al portapapeles')
+
+      const submit = () => view.get('button[type="submit"]')
+      expect(submit().text()).toBe('PDF procesado')
+      expect(submit().attributes('disabled')).toBeDefined()
+      await view.get('select').setValue('inmunologia')
+      await view.get('form').trigger('submit')
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+
+      await router.push('/')
+      await flushPromises()
+      await router.push('/extraccion')
+      await flushPromises()
+      await completeForm(view, new File([file], 'copia.pdf', { type: file.type, lastModified: 1 }))
+      expect(submit().attributes('disabled')).toBeDefined()
+      await view.get('form').trigger('submit')
+      expect(
+        fetchMock.mock.calls.filter(([url]) => String(url).includes('/extracciones')),
+      ).toHaveLength(1)
+
+      await completeForm(view, new File(['%PDF- otro contenido'], file.name, { type: file.type }))
+      expect(submit().attributes('disabled')).toBeUndefined()
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('bloquea el PDF tras un 200 aunque no pueda mostrar el esquema recibido', async () => {
+    const original = '{ "version_esquema": "4.0.0", "id_adicional": 9007199254740993 }'
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    fetchMock
+      .mockResolvedValueOnce(session())
+      .mockResolvedValueOnce(
+        new Response(original, { headers: { 'Content-Type': 'application/json' } }),
+      )
+    const { view } = await open()
+    try {
+      await completeForm(view)
+      await view.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(view.text()).toContain('no pudimos mostrar el resultado')
+      expect(view.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+      await view.get('.ui-panel-heading button').trigger('click')
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledWith(original)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('muestra y permite copiar la respuesta agrupada del BC-5150', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    fetchMock
+      .mockResolvedValueOnce(session())
+      .mockResolvedValueOnce(
+        new Response(bc5150Example, { headers: { 'Content-Type': 'application/json' } }),
+      )
+    const { view } = await open()
+
+    try {
+      await completeForm(view)
+      await view.get('select').setValue('hematologia')
+      await view.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(view.text()).toContain('4.0.0')
+      expect(view.text()).toContain('Hay campos pendientes.')
+      expect(view.findAll('.ui-review-section > h3').map((heading) => heading.text())).toEqual([
+        'Instalación',
+        'Información del equipo',
+        'Adicionales',
+      ])
+      const [installation, equipment, additional] = view.findAll('.ui-review-section')
+      for (const value of ['10–30 °C', '20–85 %', '70–106 kPa', '100–240 V', '50 / 60 Hz']) {
+        expect(installation?.text()).toContain(value)
+      }
+      expect(installation?.get('.ui-review-field').text()).toContain('DimensionesNo documentado')
+      expect(equipment?.text()).toContain('Sangre completa capilar · 15 µL')
+      const extras = equipment
+        ?.findAll('.ui-review-group')
+        .find((group) => group.get('h4').text() === 'Extras')
+      expect(extras?.text()).toContain('Puerto LAN')
+      expect(extras?.text()).toContain('Teclado')
+      expect(additional?.text()).toContain('Equipos integrablesPor confirmar')
+      expect(view.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+      await view.get('.ui-panel-heading button').trigger('click')
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledWith(bc5150Example)
     } finally {
       view.unmount()
     }

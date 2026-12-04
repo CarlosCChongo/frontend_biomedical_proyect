@@ -5,11 +5,13 @@ import ContentPanel from '../components/ui/ContentPanel.vue'
 import FileField from '../components/ui/FileField.vue'
 import FormLayout from '../components/ui/FormLayout.vue'
 import KeyValueList from '../components/ui/KeyValueList.vue'
+import NavigationBar from '../components/ui/NavigationBar.vue'
 import PageLayout from '../components/ui/PageLayout.vue'
-import ReviewFieldList from '../components/ui/ReviewFieldList.vue'
+import ReviewSections from '../components/ui/ReviewSections.vue'
 import SelectField from '../components/ui/SelectField.vue'
 import StatusNotice from '../components/ui/StatusNotice.vue'
 import { useExtractionStore } from '../features/extraction/extractionStore'
+import { workspaceNavigation } from '../router/workspaceNavigation'
 
 const store = useExtractionStore()
 </script>
@@ -19,8 +21,8 @@ const store = useExtractionStore()
     title="Extracción de documentos técnicos"
     description="Carga un PDF para obtener una propuesta de datos técnicos y revisarla."
   >
-    <template #actions>
-      <AppButton :to="{ name: 'home' }">Volver a Inicio</AppButton>
+    <template #navigation>
+      <NavigationBar :items="workspaceNavigation(store.access === 'permitted')" />
     </template>
 
     <StatusNotice
@@ -73,14 +75,8 @@ const store = useExtractionStore()
           required
           @update:model-value="store.confirmAuthorization"
         />
-        <AppButton type="submit" variant="primary" :disabled="store.retrySeconds > 0">
-          {{
-            store.submitting
-              ? 'Extrayendo datos…'
-              : store.retrySeconds
-                ? `Reintentar en ${store.retrySeconds} s`
-                : 'Extraer datos'
-          }}
+        <AppButton type="submit" variant="primary" :disabled="store.submitDisabled">
+          {{ store.submitLabel }}
         </AppButton>
       </FormLayout>
       <StatusNotice
@@ -94,12 +90,30 @@ const store = useExtractionStore()
         tone="warning"
         announce="assertive"
       />
+      <StatusNotice
+        v-if="store.pdfProcessed"
+        message="Este PDF ya se procesó. Selecciona otro archivo para iniciar una extracción."
+        announce="polite"
+      />
     </ContentPanel>
 
-    <ContentPanel v-if="store.review" title="Resultado para revisión">
-      <StatusNotice :message="store.review.message" tone="warning" announce="polite" />
-      <KeyValueList :items="store.review.summary" />
-      <ReviewFieldList v-if="store.review.fields.length" :fields="store.review.fields" />
+    <ContentPanel v-if="store.review || store.hasResponseJson" title="Resultado para revisión">
+      <template #actions>
+        <AppButton v-if="store.hasResponseJson" @click="store.copyResponseJson">
+          Copiar JSON
+        </AppButton>
+      </template>
+      <StatusNotice
+        v-if="store.copyFeedback"
+        :message="store.copyFeedback.message"
+        :tone="store.copyFeedback.tone"
+        announce="polite"
+      />
+      <template v-if="store.review">
+        <StatusNotice :message="store.review.message" tone="warning" announce="polite" />
+        <KeyValueList :items="store.review.summary" />
+        <ReviewSections :sections="store.review.sections" />
+      </template>
     </ContentPanel>
   </PageLayout>
 </template>

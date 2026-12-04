@@ -52,8 +52,10 @@ Referencias de verificación. [OWASP ASVS 5.0](https://owasp.org/projects/asvs) 
 
 ## Extracción de documentos técnicos
 
-Entra con una cuenta institucional con MFA y rol `EDITOR` o `VALIDADOR`. Desde Inicio, selecciona **Extracción de documentos técnicos**. Elige un PDF de hasta 8 MiB, declara la familia y confirma que tienes autorización para enviarlo a un servicio externo de IA.
+Entra con una cuenta institucional con MFA y rol `EDITOR` o `VALIDADOR`. En la barra de navegación, selecciona **Extracción**. Elige un PDF de hasta 8 MiB, declara la familia y confirma que tienes autorización para enviarlo a un servicio externo de IA.
 
-**Extraer datos** envía el PDF a Spring y muestra el resultado para revisión humana. Ante una discrepancia, ajusta la familia antes de otro intento. Si la familia queda indeterminada, revisa la selección o cambia el PDF. El documento, la confirmación, el resultado y el token CSRF viven en memoria y se descartan al salir de la pantalla o recargar. Esta pantalla trabaja con propuestas para revisión.
+**Extraer datos** envía el PDF a Spring y muestra el resultado para revisión humana. La versión 4.0.0 agrupa la revisión en **Instalación**, **Información del equipo** y **Adicionales**. Las versiones 2.0.0 y 3.0.0 se muestran como una lista de campos. **Copiar JSON** copia el cuerpo original de la respuesta sin transformar sus valores.
+
+Después de un `200`, la aplicación bloquea ese contenido aunque cambie el nombre del archivo o se vuelva a la pantalla. Puedes seleccionar otro PDF. El control vive en memoria y se reinicia al recargar la aplicación. El archivo, la confirmación, el resultado y el token CSRF se descartan al salir de la pantalla o recargar.
 
 `src/views/ExtractionView.vue` compone controles y paneles reutilizables de `src/components/ui/`. Su store en `src/features/extraction/extractionStore.ts` controla permisos, formulario, validaciones y respuestas. El transporte y la interpretación del contrato viven junto al store. Las pruebas de frontend simulan Spring y usan PDFs ficticios.

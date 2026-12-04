@@ -7,7 +7,10 @@ const titleId = useId()
 
 <template>
   <section class="ui-panel" :aria-labelledby="titleId">
-    <h2 :id="titleId">{{ title }}</h2>
+    <div class="ui-panel-heading">
+      <h2 :id="titleId">{{ title }}</h2>
+      <slot name="actions" />
+    </div>
     <slot />
   </section>
 </template>

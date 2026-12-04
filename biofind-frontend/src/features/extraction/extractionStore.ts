@@ -1,11 +1,18 @@
-import { onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import { useRouter, type Router } from 'vue-router'
 import {
   readInstitutionalSession,
   type InstitutionalSession,
 } from '../../session/institutionalSession'
 import { requestExtraction } from './api'
-import { canExtract, familyLabels, isFamily, type ExtractionReview, type Family } from './review'
+import {
+  canExtract,
+  familyLabels,
+  isFamily,
+  readExtractionReview,
+  type ExtractionReview,
+  type Family,
+} from './review'
 
 type Access = 'checking' | 'permitted' | 'denied' | 'unavailable'
 type FormErrors = Partial<Record<'file' | 'family' | 'authorization', string>>
@@ -15,6 +22,8 @@ const maxPdfBytes = 8_388_608
 const invalidPdf = 'Selecciona un PDF válido de hasta 8 MiB.'
 const uncertainResult =
   'No pudimos confirmar el resultado. Verifica la conexión antes de intentar de nuevo.'
+const processedByRouter = new WeakMap<Router, Set<string>>()
+const fileReadError = 'No pudimos verificar el contenido del PDF. Selecciónalo de nuevo.'
 
 function validateFile(file: File | null): string | undefined {
   if (file === null) return 'Selecciona un archivo PDF.'
@@ -23,18 +32,44 @@ function validateFile(file: File | null): string | undefined {
   if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) return invalidPdf
 }
 
+async function fingerprintPdf(file: File): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export function useExtractionStore() {
   const router = useRouter()
+  const processedPdfs = processedByRouter.get(router) ?? reactive(new Set<string>())
+  processedByRouter.set(router, processedPdfs)
   const requests = new AbortController()
   const access = ref<Access>('checking')
   const file = shallowRef<File | null>(null)
+  const fingerprint = ref<string | null>(null)
+  const checkingFile = ref(false)
+  const pdfProcessed = computed(
+    () => fingerprint.value !== null && processedPdfs.has(fingerprint.value),
+  )
   const family = ref<Family | ''>('')
   const authorized = ref(false)
   const errors = ref<FormErrors>({})
   const submitting = ref(false)
   const feedback = ref('')
   const review = shallowRef<ExtractionReview | null>(null)
+  const responseJson = ref<string | null>(null)
+  const hasResponseJson = computed(() => responseJson.value !== null)
+  const copyFeedback = ref<{ message: string; tone: 'info' | 'error' } | null>(null)
   const retrySeconds = ref(0)
+  const submitDisabled = computed(
+    () => submitting.value || checkingFile.value || pdfProcessed.value || retrySeconds.value > 0,
+  )
+  const submitLabel = computed(() => {
+    if (submitting.value) return 'Extrayendo datos…'
+    if (checkingFile.value) return 'Verificando PDF…'
+    if (pdfProcessed.value) return 'PDF procesado'
+    if (retrySeconds.value) return `Reintentar en ${retrySeconds.value} s`
+    return 'Extraer datos'
+  })
+  let fileSelection = 0
   let retryTimer: ReturnType<typeof setInterval> | undefined
   let session: InstitutionalSession | null = null
 
@@ -45,9 +80,14 @@ export function useExtractionStore() {
   })
 
   function clearDocument() {
+    fileSelection++
     file.value = null
+    fingerprint.value = null
+    checkingFile.value = false
     authorized.value = false
     review.value = null
+    responseJson.value = null
+    copyFeedback.value = null
     errors.value = {}
     feedback.value = ''
   }
@@ -62,6 +102,7 @@ export function useExtractionStore() {
 
       if (current === null) {
         clearDocument()
+        processedPdfs.clear()
         access.value = 'checking'
         await router.replace({ name: 'access' })
       } else if (!canExtract(current.roles)) {
@@ -76,19 +117,35 @@ export function useExtractionStore() {
     }
   }
 
-  function selectFile(selected: File | null) {
+  async function selectFile(selected: File | null) {
     if (submitting.value) return
     clearDocument()
     file.value = selected
-    if (selected) errors.value.file = validateFile(selected)
+    if (!selected) return
+
+    const error = validateFile(selected)
+    if (error) {
+      errors.value.file = error
+      return
+    }
+
+    const selection = fileSelection
+    checkingFile.value = true
+    try {
+      const hash = await fingerprintPdf(selected)
+      if (selection === fileSelection && !requests.signal.aborted) fingerprint.value = hash
+    } catch {
+      if (selection === fileSelection && !requests.signal.aborted) errors.value.file = fileReadError
+    } finally {
+      if (selection === fileSelection && !requests.signal.aborted) checkingFile.value = false
+    }
   }
 
   function selectFamily(selected: string) {
     if (submitting.value) return
     family.value = isFamily(selected) ? selected : ''
     errors.value.family = undefined
-    review.value = null
-    feedback.value = ''
+    if (!pdfProcessed.value) feedback.value = ''
   }
 
   function confirmAuthorization(checked: boolean) {
@@ -144,12 +201,47 @@ export function useExtractionStore() {
     }
   }
 
+  function presentResponse(body: string | null, selectedFamily: Family) {
+    try {
+      if (body !== null) {
+        const payload: unknown = JSON.parse(body)
+        responseJson.value = body
+        review.value = readExtractionReview(payload, selectedFamily)
+        return
+      }
+    } catch {
+      // A valid JSON response stays available to copy even if its schema is unknown.
+    }
+    feedback.value = responseJson.value
+      ? 'El servicio respondió correctamente, pero no pudimos mostrar el resultado. Puedes copiar el JSON recibido.'
+      : 'El servicio respondió correctamente, pero la respuesta no contiene un JSON que podamos leer.'
+  }
+
+  async function copyResponseJson() {
+    const body = responseJson.value
+    if (body === null) return
+
+    let result: NonNullable<typeof copyFeedback.value>
+    try {
+      await navigator.clipboard.writeText(body)
+      result = { message: 'JSON copiado al portapapeles.', tone: 'info' }
+    } catch {
+      result = {
+        message:
+          'No se pudo copiar el JSON. Revisa el permiso del portapapeles e inténtalo de nuevo.',
+        tone: 'error',
+      }
+    }
+    if (responseJson.value === body && !requests.signal.aborted) copyFeedback.value = result
+  }
+
   async function extract() {
-    if (submitting.value || retrySeconds.value || access.value !== 'permitted' || !session) return
+    if (submitDisabled.value || access.value !== 'permitted' || !session) return
 
     const selectedFile = file.value
     const selectedFamily = family.value
-    const fileError = validateFile(selectedFile)
+    const hash = fingerprint.value
+    const fileError = validateFile(selectedFile) ?? (hash === null ? fileReadError : undefined)
     errors.value = {
       file: fileError,
       family: selectedFamily ? undefined : 'Selecciona la familia del equipo.',
@@ -158,7 +250,7 @@ export function useExtractionStore() {
         : 'Confirma que tienes autorización para procesar el PDF.',
     }
     feedback.value = ''
-    if (fileError || !selectedFile || !selectedFamily || !authorized.value) return
+    if (fileError || !selectedFile || !selectedFamily || !authorized.value || hash === null) return
 
     submitting.value = true
     review.value = null
@@ -169,10 +261,11 @@ export function useExtractionStore() {
         session.csrf,
         requests.signal,
       )
+      if (outcome.kind === 'received') processedPdfs.add(hash)
       if (requests.signal.aborted) return
 
-      if (outcome.kind === 'review') {
-        review.value = outcome.review
+      if (outcome.kind === 'received') {
+        presentResponse(outcome.body, selectedFamily)
       } else if (outcome.kind === 'session') {
         await checkAccess()
         if (access.value === 'permitted' && session && !requests.signal.aborted) {
@@ -191,6 +284,7 @@ export function useExtractionStore() {
   return reactive({
     access,
     file,
+    pdfProcessed,
     family,
     familyOptions,
     authorized,
@@ -198,11 +292,15 @@ export function useExtractionStore() {
     submitting,
     feedback,
     review,
-    retrySeconds,
+    hasResponseJson,
+    copyFeedback,
+    submitDisabled,
+    submitLabel,
     selectFile,
     selectFamily,
     confirmAuthorization,
     checkAccess,
+    copyResponseJson,
     extract,
   })
 }

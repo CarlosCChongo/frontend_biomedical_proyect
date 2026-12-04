@@ -2,8 +2,10 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AppButton from '../components/ui/AppButton.vue'
+import NavigationBar from '../components/ui/NavigationBar.vue'
 import PageLayout from '../components/ui/PageLayout.vue'
 import { canExtract } from '../features/extraction/review'
+import { workspaceNavigation } from '../router/workspaceNavigation'
 import { demoSession } from '../session/demoSession'
 import {
   closeInstitutionalSession,
@@ -81,13 +83,16 @@ async function signOut() {
 
 <template>
   <PageLayout title="Inicio" description="Consulta técnica posventa de equipos médicos.">
+    <template #navigation>
+      <NavigationBar
+        :items="
+          workspaceNavigation(
+            sessionState.kind === 'active' && canExtract(sessionState.session.roles),
+          )
+        "
+      />
+    </template>
     <template #actions>
-      <AppButton
-        v-if="sessionState.kind === 'active' && canExtract(sessionState.session.roles)"
-        :to="{ name: 'extraction' }"
-      >
-        Extracción de documentos técnicos
-      </AppButton>
       <AppButton
         v-if="isDemo || sessionState.kind === 'active'"
         :disabled="isSigningOut"
